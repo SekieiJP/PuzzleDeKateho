@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <!-- viewport-fit=cover を追加してノッチ領域まで背景を広げる -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>パズルで家庭訪問</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            /* モバイルブラウザのアドレスバー対策としてdvhを使用 */
+            --app-height: 100dvh;
+        }
+        body {
+            height: var(--app-height);
+            touch-action: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f0f4f8;
+            color: #333;
+            user-select: none;
+            -webkit-user-select: none;
+            overscroll-behavior: none;
+        }
+        canvas {
+            background-color: white;
+            border-radius: 4px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            display: block;
+            /* キャンバスのタッチ操作を確実にする */
+            touch-action: none;
+        }
+        .tab-btn {
+            transition: all 0.2s;
+        }
+        /* モーダル */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.show {
+            display: flex;
+        }
+        /* Flexレイアウトの調整 */
+        #canvasContainer {
+            min-height: 0;
+            flex-basis: 0;
+            flex-grow: 1;
+        }
+
+        /* --- 擬似全画面用スタイル --- */
+        /* ネイティブ全画面が使えない場合に適用されるクラス */
+        body.pseudo-fullscreen header .header-text {
+            display: none; /* タイトルなどを隠す */
+        }
+        body.pseudo-fullscreen header {
+            padding: 0.25rem 0.75rem; /* ヘッダーを薄くする */
+        }
+        /* 全画面モード時は背景色を少し暗くして集中しやすくする例（任意） */
+        body.pseudo-fullscreen #canvasContainer {
+            background-color: #1f2937; 
+        }
+    </style>
+</head>
+<body class="flex flex-col w-full overflow-hidden">
+
+    <!-- ヘッダー -->
+    <header class="bg-indigo-700 text-white p-3 shadow-md shrink-0 z-10 flex justify-between items-center transition-all duration-300">
+        <div class="header-text">
+            <h1 class="text-sm font-bold leading-tight">パズルで家庭訪問</h1>
+            <div class="text-[10px] text-indigo-200">各ルート上限: 120分 / 優先順: A &gt; B &gt; C</div>
+        </div>
+        <!-- 擬似全画面時に表示される簡易タイトル（通常は非表示） -->
+        <div class="hidden pseudo-show text-xs font-bold text-white mr-auto">家庭訪問パズル</div>
+        
+        <div class="flex gap-2 ml-auto">
+            <!-- ヘルプボタン -->
+            <button type="button" onclick="document.getElementById('helpModal').classList.add('show')" class="w-8 h-8 rounded-full bg-indigo-600 border border-indigo-400 flex items-center justify-center font-bold hover:bg-indigo-500 text-white shadow-sm">
+                ?
+            </button>
+            <!-- 全画面ボタン -->
+            <button type="button" id="fsBtn" onclick="game.toggleFullScreen()" class="w-8 h-8 rounded bg-indigo-600 border border-indigo-400 flex items-center justify-center hover:bg-indigo-500 text-white shadow-sm">
+                <svg id="fsIconExpand" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+                <svg id="fsIconCompress" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+            </button>
+        </div>
+    </header>
+    
+    <style>
+        body.pseudo-fullscreen .pseudo-show { display: block; }
+        body.pseudo-fullscreen #fsIconExpand { display: none; }
+        body.pseudo-fullscreen #fsIconCompress { display: block; }
+    </style>
+
+    <!-- タブ -->
+    <div class="flex bg-white border-b border-gray-200 shrink-0">
+        <button id="tab0" class="flex-1 py-3 text-center border-b-4 border-blue-500 text-blue-700 font-bold bg-blue-50 tab-btn" onclick="game.switchTab(0)">ルート A</button>
+        <button id="tab1" class="flex-1 py-3 text-center border-b-4 border-transparent text-gray-500 tab-btn" onclick="game.switchTab(1)">ルート B</button>
+        <button id="tab2" class="flex-1 py-3 text-center border-b-4 border-transparent text-gray-500 tab-btn" onclick="game.switchTab(2)">ルート C</button>
+    </div>
+
+    <!-- ステータス -->
+    <div class="bg-gray-100 p-2 text-sm flex justify-between items-center shrink-0 border-b border-gray-300 shadow-inner">
+        <div class="flex flex-col">
+            <div class="flex items-baseline gap-1">
+                <span class="text-xs text-gray-500">現在時刻</span>
+                <span id="currentTimeDisplay" class="font-mono text-xl font-bold text-gray-800">19:00</span>
+            </div>
+            <div class="text-xs text-gray-500">経過: <span id="elapsedTimeDisplay">0</span>分 / 120分</div>
+        </div>
+        <div class="flex flex-col items-end">
+            <div class="flex items-baseline gap-2">
+                <span class="text-xs text-gray-500">倍率</span>
+                <span id="multiplierDisplay" class="font-bold text-lg text-purple-600">x1</span>
+            </div>
+            <div class="flex items-baseline gap-1">
+                <span class="text-xs text-gray-500">Score</span>
+                <span id="scoreDisplay" class="font-mono text-xl font-bold text-blue-700">0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Canvasエリア -->
+    <div id="canvasContainer" class="relative bg-gray-200 w-full flex items-center justify-center p-2">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <!-- フッター操作パネル -->
+    <!-- セーフエリア対応: env(safe-area-inset-bottom) を使用してiPhoneの下部バーを避ける -->
+    <div class="bg-white border-t border-gray-300 shrink-0 relative" style="padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 0.75rem; padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));">
+        <div class="w-full flex gap-3 h-12">
+            <button type="button" onclick="game.undo()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-bold rounded shadow active:bg-gray-700 text-sm">
+                1手戻す
+            </button>
+            <button type="button" onclick="game.clearRoute()" class="flex-1 bg-yellow-500 hover:bg-yellow-600 text-white font-bold rounded shadow active:bg-yellow-700 text-sm">
+                全クリア
+            </button>
+            <button type="button" onclick="game.validateAndFinish()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow active:bg-blue-800 text-sm">
+                ルート確定
+            </button>
+        </div>
+    </div>
+
+    <!-- モーダル: ヘルプ -->
+    <div id="helpModal" class="modal">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 flex flex-col max-h-[85vh]">
+            <div class="p-4 border-b bg-indigo-50 rounded-t-lg flex justify-between items-center">
+                <h3 class="text-lg font-bold text-indigo-800">遊び方・ルール</h3>
+                <button onclick="document.getElementById('helpModal').classList.remove('show')" class="text-gray-500 hover:text-gray-700 font-bold text-xl">&times;</button>
+            </div>
+            <div class="p-4 overflow-y-auto text-sm space-y-4 text-gray-700">
+                <section>
+                    <h4 class="font-bold text-indigo-600 mb-1">概要</h4>
+                    <p>3つのルート(A, B, C)を描き、制限時間内に多くの家庭を訪問して得点を競うパズルゲームです。</p>
+                </section>
+                <section>
+                    <h4 class="font-bold text-indigo-600 mb-1">基本ルール</h4>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><strong>★(Start)</strong>から出発し、同じ★に戻るルートを描きます。</li>
+                        <li>各ルートの制限時間は<strong>120分</strong>です。</li>
+                        <li><strong>優先順位 (A &gt; B &gt; C)</strong> があります。前のルートで訪問済みのマスは、後のルートでは「空白マス(1分経過/0点)」扱いとなります。</li>
+                        <li>障害物(×)は通れません。</li>
+                    </ul>
+                </section>
+                <section>
+                    <h4 class="font-bold text-indigo-600 mb-1">記号と得点</h4>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><span class="text-blue-600 font-bold">◆</span>(常時): 3点 (15分)</li>
+                        <li><span class="text-orange-600 font-bold">▲</span>(〜19:58): 3点 (15分) / 以降1点(5分)</li>
+                        <li><span class="text-indigo-600 font-bold">▼</span>(20:00〜): 3点 (15分) / 以前1点(5分)</li>
+                        <li><span class="text-purple-600 font-bold">◎</span>(リーダー): 連れると倍率UP(+1)。家に帰すと元に戻る。</li>
+                    </ul>
+                </section>
+                <section>
+                    <h4 class="font-bold text-indigo-600 mb-1">操作方法</h4>
+                    <p>画面をドラッグ(なぞる)またはタップしてルートを描画します。直前のマスに戻ると移動として記録されます。「1手戻す」で取り消し可能です。</p>
+                </section>
+            </div>
+            <div class="p-4 border-t flex justify-center">
+                <button onclick="document.getElementById('helpModal').classList.remove('show')" class="w-full bg-indigo-600 text-white font-bold py-3 rounded shadow hover:bg-indigo-700">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- モーダル: クリア確認 -->
+    <div id="clearModal" class="modal">
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-xs w-full mx-4 text-center">
+            <h3 class="text-lg font-bold mb-4">確認</h3>
+            <p class="mb-6 text-gray-600 text-sm">現在のルートを消去しますか？</p>
+            <div class="flex justify-center gap-3">
+                <button onclick="document.getElementById('clearModal').classList.remove('show')" class="flex-1 px-4 py-3 bg-gray-200 rounded font-bold hover:bg-gray-300 text-gray-700">キャンセル</button>
+                <button onclick="game.confirmClear()" class="flex-1 px-4 py-3 bg-red-500 text-white rounded font-bold hover:bg-red-600">消去</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- モーダル: 結果 -->
+    <div id="resultModal" class="modal">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 flex flex-col max-h-[85vh]">
+            <div class="p-4 border-b bg-gray-50 rounded-t-lg">
+                <h3 id="resultTitle" class="text-xl font-bold text-center text-gray-800">結果</h3>
+            </div>
+            <div id="resultContent" class="p-4 overflow-y-auto text-sm"></div>
+            <div class="p-4 border-t flex justify-center">
+                <button onclick="document.getElementById('resultModal').classList.remove('show')" class="w-full bg-blue-600 text-white font-bold py-3 rounded shadow hover:bg-blue-700">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        // マップデータ (12x15)
+        const MAP_CSV = [
+            ".X..N.S...X.",
+            "..L..X.E....",
+            "X.......D.XN",
+            "..X.L...E.X.",
+            ".E...X.S..X.",
+            "...D....N...",
+            ".L..X.E.X..X",
+            ".....X.XL...",
+            "X.N..D....E.",
+            "..XX...X....",
+            ".S...E.X.L..",
+            "..X.......X.",
+            ".D.X.N.E.X..",
+            "...X.X...D..",
+            ".X.E....X..."
+        ];
+
+        const COLS = 12;
+        const ROWS = 15;
+        
+        const T = { START: 'S', LEADER: 'L', VISIT: 'N', DAY: 'D', NIGHT: 'E', OBSTACLE: 'X', EMPTY: '.' };
+        const COLORS = {
+            route: ['#2563eb', '#16a34a', '#dc2626'],
+            routeLight: ['rgba(37, 99, 235, 0.2)', 'rgba(22, 163, 74, 0.2)', 'rgba(220, 38, 38, 0.2)'],
+            grid: '#e5e7eb', obstacle: '#9ca3af', highlight: '#fef9c3', 
+            start: '#fbbf24', leader: '#9333ea', visit: '#2563eb', day: '#ea580c', night: '#4f46e5',
+            axis: '#6b7280'
+        };
+
+        class HomeVisitPuzzle {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.container = document.getElementById('canvasContainer');
+                
+                if (!this.canvas || !this.container) return;
+                
+                this.ctx = this.canvas.getContext('2d');
+                this.routes = [
+                    { path: [], color: COLORS.route[0] }, 
+                    { path: [], color: COLORS.route[1] }, 
+                    { path: [], color: COLORS.route[2] }
+                ];
+                this.currentTab = 0;
+                this.map = this.parseMap(MAP_CSV);
+                this.cellSize = 30;
+                this.gridOriginX = 0;
+                this.gridOriginY = 0;
+                
+                this.setupInputs();
+                window.addEventListener('resize', () => this.resize());
+                
+                // 初回描画
+                this.resize();
+                setTimeout(() => this.resize(), 100);
+                setTimeout(() => this.resize(), 500); // 遅延ロード対策
+                this.updateStats();
+            }
+
+            parseMap(strArr) {
+                const map = [];
+                for (let y = 0; y < ROWS; y++) {
+                    const row = [];
+                    const line = strArr[y] || ".".repeat(COLS);
+                    const chars = line.split('');
+                    for (let x = 0; x < COLS; x++) {
+                        let type = chars[x] || T.EMPTY;
+                        if (!Object.values(T).includes(type)) type = T.EMPTY;
+                        row.push({ type, x, y, id: `${type}_${x}_${y}` });
+                    }
+                    map.push(row);
+                }
+                return map;
+            }
+
+            resize() {
+                if (!this.container || !this.canvas) return;
+                const maxW = this.container.clientWidth - 16;
+                const maxH = this.container.clientHeight - 16;
+                if (maxW <= 0 || maxH <= 0) return;
+
+                this.cellSize = Math.floor(Math.min(maxW / (COLS + 1), maxH / (ROWS + 1)));
+                if (this.cellSize < 5) this.cellSize = 5;
+
+                // Retinaディスプレイ等でのぼやけ対策は今回は簡易実装（等倍）
+                this.canvas.width = this.cellSize * (COLS + 1);
+                this.canvas.height = this.cellSize * (ROWS + 1);
+                
+                this.gridOriginX = this.cellSize;
+                this.gridOriginY = this.cellSize;
+                
+                this.draw();
+            }
+
+            setupInputs() {
+                const handleInput = (e) => {
+                    if (document.querySelector('.modal.show')) return;
+                    e.preventDefault(); // スクロール防止
+                    
+                    const rect = this.canvas.getBoundingClientRect();
+                    let cx, cy;
+                    if (e.touches) {
+                        cx = e.touches[0].clientX;
+                        cy = e.touches[0].clientY;
+                    } else {
+                        if (e.type === 'mousemove' && e.buttons !== 1) return;
+                        cx = e.clientX;
+                        cy = e.clientY;
+                    }
+
+                    const rawX = cx - rect.left - this.gridOriginX;
+                    const rawY = cy - rect.top - this.gridOriginY;
+                    const x = Math.floor(rawX / this.cellSize);
+                    const y = Math.floor(rawY / this.cellSize);
+                    
+                    this.inputRoute(x, y);
+                };
+
+                this.canvas.addEventListener('mousedown', handleInput);
+                this.canvas.addEventListener('mousemove', handleInput);
+                this.canvas.addEventListener('touchstart', handleInput, { passive: false });
+                this.canvas.addEventListener('touchmove', handleInput, { passive: false });
+            }
+
+            switchTab(index) {
+                this.currentTab = index;
+                document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+                    const isActive = (i === index);
+                    btn.className = isActive 
+                        ? "flex-1 py-3 text-center border-b-4 font-bold bg-blue-50 tab-btn" 
+                        : "flex-1 py-3 text-center border-b-4 border-transparent text-gray-500 tab-btn hover:bg-gray-50";
+                    if(isActive) {
+                         if(i===0) btn.classList.add("border-blue-500", "text-blue-700");
+                         if(i===1) btn.classList.add("border-green-500", "text-green-700");
+                         if(i===2) btn.classList.add("border-red-500", "text-red-700");
+                    }
+                });
+                this.updateStats();
+                this.draw();
+            }
+
+            // --- 全画面切り替えロジックの改善 ---
+            async toggleFullScreen() {
+                const doc = document;
+                const elem = doc.documentElement;
+                
+                // すでに擬似全画面モードか？
+                const isPseudo = document.body.classList.contains('pseudo-fullscreen');
+                
+                // ネイティブ全画面のチェック
+                const nativeFullScreenEl = doc.fullscreenElement || doc.mozFullScreenElement || doc.webkitFullscreenElement || doc.msFullscreenElement;
+
+                try {
+                    if (!nativeFullScreenEl && !isPseudo) {
+                        // 全画面化を試みる
+                        if (elem.requestFullscreen) {
+                            await elem.requestFullscreen();
+                        } else if (elem.webkitRequestFullscreen) { // Safari/Chrome
+                            await elem.webkitRequestFullscreen();
+                        } else {
+                            // APIがない場合は例外を投げてcatchへ
+                            throw new Error("Fullscreen API not supported");
+                        }
+                    } else {
+                        // 解除を試みる
+                        if (doc.exitFullscreen) {
+                            await doc.exitFullscreen();
+                        } else if (doc.webkitExitFullscreen) {
+                            await doc.webkitExitFullscreen();
+                        }
+                        // 擬似全画面も解除
+                        document.body.classList.remove('pseudo-fullscreen');
+                        this.resize();
+                    }
+                } catch (err) {
+                    console.log("Native fullscreen failed, switching to pseudo-fullscreen mode.", err);
+                    
+                    // Permissions Policy違反などでネイティブが失敗した場合、
+                    // またはAPI非対応の場合、CSSクラスによる「擬似全画面」に切り替える
+                    document.body.classList.toggle('pseudo-fullscreen');
+                    
+                    // レイアウト変更後にキャンバスサイズを再計算
+                    setTimeout(() => this.resize(), 100);
+                }
+            }
+
+            inputRoute(x, y) {
+                if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
+                const route = this.routes[this.currentTab].path;
+                const cell = this.map[y][x];
+
+                if (cell.type === T.OBSTACLE) return;
+
+                if (route.length === 0) {
+                    if (cell.type === T.START) {
+                        route.push({ x, y });
+                        this.updateStats();
+                        this.draw();
+                    }
+                    return;
+                }
+
+                const last = route[route.length - 1];
+                if (last.x === x && last.y === y) return; // 同じ場所は無視
+
+                const dist = Math.abs(x - last.x) + Math.abs(y - last.y);
+                if (dist !== 1) return;
+
+                // 往復も移動として記録 (Undoしない)
+                route.push({ x, y });
+                this.updateStats();
+                this.draw();
+            }
+
+            undo() {
+                const route = this.routes[this.currentTab].path;
+                if (route.length > 0) {
+                    route.pop();
+                    this.updateStats();
+                    this.draw();
+                }
+            }
+
+            clearRoute() {
+                if (this.routes[this.currentTab].path.length === 0) return;
+                document.getElementById('clearModal').classList.add('show');
+            }
+
+            confirmClear() {
+                this.routes[this.currentTab].path = [];
+                document.getElementById('clearModal').classList.remove('show');
+                this.updateStats();
+                this.draw();
+            }
+
+            calculateAllRoutes() {
+                const results = [];
+                const consumedCoords = new Set(); 
+                const consumedLeaderIds = new Set();
+                const consumedVisitIds = new Set();
+
+                for(let i=0; i<3; i++) {
+                    const res = this.calculateRouteState(i, consumedCoords, consumedLeaderIds, consumedVisitIds);
+                    results.push(res);
+                    res.consumedCoordsInThisRoute.forEach(c => consumedCoords.add(c));
+                    res.consumedLeaderIdsInThisRoute.forEach(id => consumedLeaderIds.add(id));
+                    res.consumedVisitIdsInThisRoute.forEach(id => consumedVisitIds.add(id));
+                }
+                return results;
+            }
+
+            calculateRouteState(targetIdx, priorCoords, priorLeaders, priorVisits) {
+                const path = this.routes[targetIdx].path;
+                
+                let time = 0, score = 0, multiplier = 1;
+                let activeLeaders = new Set();
+                let usedLeadersInThisRoute = new Set();
+                
+                let consumedCoordsInThisRoute = new Set();
+                let consumedLeaderIdsInThisRoute = new Set();
+                let consumedVisitIdsInThisRoute = new Set();
+                let visitedInThisRoute = new Set();
+
+                let errors = [];
+
+                if (path.length === 0) return { 
+                    time:0, score:0, multiplier:1, pendingLeaders:0, 
+                    isValid:false, errors:["ルートなし"],
+                    consumedCoordsInThisRoute, consumedLeaderIdsInThisRoute, consumedVisitIdsInThisRoute
+                };
+
+                const startPos = path[0];
+                if (this.map[startPos.y][startPos.x].type !== T.START) errors.push("不正なスタート");
+
+                for (let i = 1; i < path.length; i++) {
+                    const cx = path[i].x, cy = path[i].y;
+                    const cell = this.map[cy][cx];
+                    const key = `${cx},${cy}`;
+                    
+                    let moveTime = 0, moveScore = 0;
+                    const isBefore1958 = time <= 58;
+                    let treatAsEmpty = false;
+
+                    if (priorCoords.has(key)) treatAsEmpty = true;
+
+                    let isLeaderAction = false;
+                    if (cell.type === T.LEADER && activeLeaders.has(cell.id)) {
+                         isLeaderAction = true;
+                    }
+
+                    if (!isLeaderAction && visitedInThisRoute.has(cell.id)) {
+                        treatAsEmpty = true;
+                    }
+
+                    if (treatAsEmpty) {
+                        moveTime = 1;
+                    } else {
+                        switch(cell.type) {
+                            case T.EMPTY: case T.START: case T.OBSTACLE:
+                                moveTime = 1; 
+                                break;
+                            case T.LEADER:
+                                if (priorLeaders.has(cell.id)) {
+                                    moveTime = 1;
+                                } else {
+                                    if (activeLeaders.has(cell.id)) {
+                                        moveTime = 1;
+                                        if (multiplier > 1) multiplier--;
+                                        activeLeaders.delete(cell.id);
+                                        consumedCoordsInThisRoute.add(key);
+                                        consumedLeaderIdsInThisRoute.add(cell.id);
+                                    } else {
+                                        if (usedLeadersInThisRoute.has(cell.id)) {
+                                            moveTime = 1;
+                                        } else {
+                                            moveTime = 1;
+                                            if (multiplier < 3) multiplier++;
+                                            activeLeaders.add(cell.id);
+                                            usedLeadersInThisRoute.add(cell.id);
+                                            consumedCoordsInThisRoute.add(key);
+                                            consumedLeaderIdsInThisRoute.add(cell.id); 
+                                        }
+                                    }
+                                }
+                                break;
+                            case T.VISIT:
+                                if (priorVisits.has(cell.id)) {
+                                    moveTime = 1;
+                                } else {
+                                    moveTime = 15; moveScore = 3;
+                                    visitedInThisRoute.add(cell.id);
+                                    consumedCoordsInThisRoute.add(key);
+                                    consumedVisitIdsInThisRoute.add(cell.id);
+                                }
+                                break;
+                            case T.DAY:
+                                if (priorVisits.has(cell.id)) {
+                                    moveTime = 1;
+                                } else {
+                                    moveTime = isBefore1958 ? 15 : 5;
+                                    moveScore = isBefore1958 ? 3 : 1;
+                                    visitedInThisRoute.add(cell.id);
+                                    consumedCoordsInThisRoute.add(key);
+                                    consumedVisitIdsInThisRoute.add(cell.id);
+                                }
+                                break;
+                            case T.NIGHT:
+                                if (priorVisits.has(cell.id)) {
+                                    moveTime = 1;
+                                } else {
+                                    moveTime = isBefore1958 ? 5 : 15;
+                                    moveScore = isBefore1958 ? 1 : 3;
+                                    visitedInThisRoute.add(cell.id);
+                                    consumedCoordsInThisRoute.add(key);
+                                    consumedVisitIdsInThisRoute.add(cell.id);
+                                }
+                                break;
+                        }
+                    }
+                    score += moveScore * multiplier;
+                    time += moveTime;
+                }
+
+                const endPos = path[path.length-1];
+                if(startPos.x !== endPos.x || startPos.y !== endPos.y) {
+                    if(this.map[endPos.y][endPos.x].type === T.START) errors.push("出発地と違う家に到着");
+                }
+                if(time > 120) errors.push(`時間超過(${time}分)`);
+                
+                const uniqueLeaders = new Set();
+                path.forEach(p => {
+                    const c = this.map[p.y][p.x];
+                    if(c.type === T.LEADER) uniqueLeaders.add(c.id);
+                });
+                if(uniqueLeaders.size > 2) errors.push("リーダー接触は2人まで");
+
+                return { 
+                    time, score, multiplier, pendingLeaders: activeLeaders.size, 
+                    startPos, endPos, isValid: errors.length===0, errors,
+                    consumedCoordsInThisRoute, consumedLeaderIdsInThisRoute, consumedVisitIdsInThisRoute
+                };
+            }
+
+            updateStats() {
+                this.cachedStates = this.calculateAllRoutes();
+                const state = this.cachedStates[this.currentTab];
+                
+                const h = 19 + Math.floor(state.time / 60);
+                const m = (state.time % 60).toString().padStart(2, '0');
+                
+                document.getElementById('currentTimeDisplay').innerText = `${h}:${m}`;
+                document.getElementById('elapsedTimeDisplay').innerText = state.time;
+                document.getElementById('multiplierDisplay').innerText = `x${state.multiplier}`;
+                document.getElementById('scoreDisplay').innerText = state.score;
+
+                const isOver = state.time > 120;
+                document.getElementById('currentTimeDisplay').className = `font-mono text-xl font-bold ${isOver ? 'text-red-600' : 'text-gray-800'}`;
+                document.getElementById('elapsedTimeDisplay').className = isOver ? 'text-red-600 font-bold' : '';
+            }
+
+            draw() {
+                if(!this.ctx) return;
+                this.ctx.fillStyle = '#f3f4f6';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                if (!this.cachedStates) this.cachedStates = this.calculateAllRoutes();
+                const state = this.cachedStates[this.currentTab];
+                const path = this.routes[this.currentTab].path;
+
+                this.ctx.fillStyle = COLORS.axis;
+                this.ctx.font = `bold ${this.cellSize * 0.4}px sans-serif`;
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'middle';
+
+                for(let x=0; x<COLS; x++) {
+                    const char = String.fromCharCode(65 + x); 
+                    const cx = this.gridOriginX + x * this.cellSize + this.cellSize/2;
+                    const cy = this.gridOriginY - this.cellSize/2;
+                    this.ctx.fillText(char, cx, cy);
+                }
+                for(let y=0; y<ROWS; y++) {
+                    const num = y + 1;
+                    const cx = this.gridOriginX - this.cellSize/2;
+                    const cy = this.gridOriginY + y * this.cellSize + this.cellSize/2;
+                    this.ctx.fillText(num.toString(), cx, cy);
+                }
+
+                this.ctx.save();
+                this.ctx.translate(this.gridOriginX, this.gridOriginY);
+
+                for(let y=0; y<ROWS; y++) {
+                    for(let x=0; x<COLS; x++) {
+                        const px = x*this.cellSize, py = y*this.cellSize;
+                        const cell = this.map[y][x];
+
+                        this.ctx.fillStyle = 'white';
+                        this.ctx.fillRect(px, py, this.cellSize, this.cellSize);
+                        this.ctx.strokeStyle = COLORS.grid;
+                        this.ctx.lineWidth = 1;
+                        this.ctx.strokeRect(px, py, this.cellSize, this.cellSize);
+
+                        let isNeighbor = false;
+                        if(path.length>0) {
+                            const last = path[path.length-1];
+                            if(Math.abs(x-last.x)+Math.abs(y-last.y)===1) isNeighbor=true;
+                        } else if(cell.type===T.START) {
+                             this.ctx.fillStyle = COLORS.highlight;
+                             this.ctx.fillRect(px+1, py+1, this.cellSize-2, this.cellSize-2);
+                        }
+
+                        if(isNeighbor && cell.type!==T.OBSTACLE) {
+                            let hi = false;
+                            if(state.time <= 58) { if(cell.type===T.DAY || cell.type===T.VISIT) hi=true; }
+                            else { if(cell.type===T.NIGHT || cell.type===T.VISIT) hi=true; }
+                            if(hi) {
+                                this.ctx.fillStyle = COLORS.highlight;
+                                this.ctx.fillRect(px+1, py+1, this.cellSize-2, this.cellSize-2);
+                            }
+                        }
+                        this.drawSymbol(cell, px, py);
+                    }
+                }
+                
+                this.routes.forEach((r, i) => {
+                    if(i!==this.currentTab && r.path.length>1) this.drawPath(r.path, COLORS.routeLight[i], this.cellSize*0.3);
+                });
+                if(path.length>1) this.drawPath(path, this.routes[this.currentTab].color, this.cellSize*0.2);
+
+                if(path.length>0) {
+                    const last = path[path.length-1];
+                    const cx = last.x*this.cellSize + this.cellSize/2;
+                    const cy = last.y*this.cellSize + this.cellSize/2;
+                    this.ctx.fillStyle = this.routes[this.currentTab].color;
+                    this.ctx.beginPath(); this.ctx.arc(cx, cy, this.cellSize*0.35, 0, Math.PI*2); this.ctx.fill();
+                    this.ctx.strokeStyle='white'; this.ctx.lineWidth=2; this.ctx.stroke();
+                }
+
+                this.ctx.restore();
+            }
+
+            drawPath(path, color, w) {
+                this.ctx.beginPath(); this.ctx.strokeStyle = color; this.ctx.lineWidth = w;
+                this.ctx.lineCap='round'; this.ctx.lineJoin='round';
+                const h = this.cellSize/2;
+                this.ctx.moveTo(path[0].x*this.cellSize+h, path[0].y*this.cellSize+h);
+                for(let i=1; i<path.length; i++) this.ctx.lineTo(path[i].x*this.cellSize+h, path[i].y*this.cellSize+h);
+                this.ctx.stroke();
+            }
+
+            drawSymbol(cell, px, py) {
+                const cx = px + this.cellSize/2, cy = py + this.cellSize/2;
+                const s = this.cellSize * 0.4;
+                this.ctx.textAlign='center'; this.ctx.textBaseline='middle';
+                this.ctx.font = `bold ${this.cellSize*0.6}px sans-serif`;
+
+                switch(cell.type) {
+                    case T.START: this.ctx.fillStyle = COLORS.start; this.ctx.fillText('★', cx, cy); break;
+                    case T.LEADER: 
+                        this.ctx.strokeStyle = COLORS.leader; this.ctx.lineWidth = this.cellSize*0.08;
+                        this.ctx.beginPath(); this.ctx.arc(cx, cy, s*0.8, 0, Math.PI*2); this.ctx.stroke();
+                        this.ctx.beginPath(); this.ctx.arc(cx, cy, s*0.4, 0, Math.PI*2); this.ctx.stroke(); break;
+                    case T.VISIT: this.ctx.fillStyle = COLORS.visit; this.ctx.fillText('◆', cx, cy); break;
+                    case T.DAY: this.ctx.fillStyle = COLORS.day; this.ctx.fillText('▲', cx, cy); break;
+                    case T.NIGHT: this.ctx.fillStyle = COLORS.night; this.ctx.fillText('▼', cx, cy); break;
+                    case T.OBSTACLE: this.ctx.fillStyle = COLORS.obstacle; this.ctx.fillRect(px, py, this.cellSize, this.cellSize); break;
+                }
+            }
+
+            validateAndFinish() {
+                const results = this.calculateAllRoutes();
+                
+                let total = 0, html = '<ul class="text-left space-y-3">';
+                let allOk = true;
+
+                results.forEach((st, i) => {
+                    const name = ['A','B','C'][i];
+                    const route = this.routes[i];
+                    const errs = [...st.errors];
+                    
+                    if(route.path.length>0) {
+                        const start = route.path[0], end = route.path[route.path.length-1];
+                        if(start.x!==end.x || start.y!==end.y) errs.push("出発地に戻っていません");
+                    } else errs.push("未着手");
+                    
+                    if(st.pendingLeaders>0) errs.push(`リーダー${st.pendingLeaders}人が未帰宅`);
+
+                    const ok = errs.length===0;
+                    if(!ok) allOk = false;
+                    
+                    html += `<li class="border p-2 rounded ${ok?'bg-green-50':'bg-red-50'}">`;
+                    html += `<div class="font-bold flex justify-between"><span>ルート${name}</span>${ok?'<span class="text-green-600">OK</span>':'<span class="text-red-600">NG</span>'}</div>`;
+                    if(ok) { total += st.score; html += `<div class="text-sm">Score:${st.score} Time:${st.time}</div>`; }
+                    else { html += `<ul class="list-disc ml-5 text-xs text-red-600">`; errs.forEach(e=>html+=`<li>${e}</li>`); html+=`</ul>`; }
+                    html += `</li>`;
+                });
+                html += '</ul>';
+
+                const ti = document.getElementById('resultTitle');
+                if(allOk) {
+                    ti.innerText = "完了！"; ti.className="text-xl font-bold text-center text-blue-600";
+                    html = `<div class="text-center mb-4"><div class="text-4xl font-bold text-blue-600">${total}点</div></div>` + html;
+                } else {
+                    ti.innerText = "不備あり"; ti.className="text-xl font-bold text-center text-red-600";
+                }
+                document.getElementById('resultContent').innerHTML = html;
+                document.getElementById('resultModal').classList.add('show');
+            }
+        }
+
+        window.addEventListener('load', () => {
+            window.game = new HomeVisitPuzzle();
+        });
+    })();
+    </script>
+</body>
+</html>
