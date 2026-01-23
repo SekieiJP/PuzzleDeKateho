@@ -224,24 +224,18 @@
 
     <script>
     (() => {
-        // マップデータ (12x12)
-const MAP_CSV = [
-            "...EXXXXE.D.",
-            ".E..XXXX....",
-            "XXX.X..N.X.X",
-            ".D...D..N..L",
-            "...L...S..E.",
-            "X..X..X..XD.",
-            ".E..N...L...",
-            "X..X..X..X..",
-            "..S..E..N..S",
-            "..X...X...X.",
-            "N...D..L..E.",
-            ".L.E....E..."
+        // マップデータ (6x6 チュートリアル)
+        const MAP_CSV = [
+            "X.N.L.",
+            ".S...E",
+            "D..N..",
+            ".....X",
+            "L.E.D.",
+            ".N.X.."
         ];
 
-        const COLS = 12;
-        const ROWS = 12;
+        const COLS = 6;
+        const ROWS = 6;
         
         const T = { START: 'S', LEADER: 'L', VISIT: 'N', DAY: 'D', NIGHT: 'E', OBSTACLE: 'X', EMPTY: '.' };
         const COLORS = {
