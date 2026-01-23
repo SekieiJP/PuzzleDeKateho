@@ -2,16 +2,23 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>パズルで家庭訪問 (チュートリアル)</title>
+    <!-- viewport-fit=cover を追加してノッチ領域まで背景を広げる -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>パズルで家庭訪問(練習)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
+        :root {
+            /* モバイルブラウザのアドレスバー対策としてdvhを使用 */
+            --app-height: 100dvh;
+        }
         body {
+            height: var(--app-height);
             touch-action: none;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             background-color: #f0f4f8;
             color: #333;
             user-select: none;
+            -webkit-user-select: none;
             overscroll-behavior: none;
         }
         canvas {
@@ -19,6 +26,8 @@
             border-radius: 4px;
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
             display: block;
+            /* キャンバスのタッチ操作を確実にする */
+            touch-action: none;
         }
         .tab-btn {
             transition: all 0.2s;
@@ -45,34 +54,58 @@
             flex-basis: 0;
             flex-grow: 1;
         }
+
+        /* --- 擬似全画面用スタイル --- */
+        /* ネイティブ全画面が使えない場合に適用されるクラス */
+        body.pseudo-fullscreen header .header-text {
+            display: none; /* タイトルなどを隠す */
+        }
+        body.pseudo-fullscreen header {
+            padding: 0.25rem 0.75rem; /* ヘッダーを薄くする */
+        }
+        /* 全画面モード時は背景色を少し暗くして集中しやすくする例（任意） */
+        body.pseudo-fullscreen #canvasContainer {
+            background-color: #1f2937; 
+        }
     </style>
 </head>
-<body class="h-screen flex flex-col w-full overflow-hidden">
+<body class="flex flex-col w-full overflow-hidden">
 
     <!-- ヘッダー -->
-    <header class="bg-indigo-700 text-white p-3 shadow-md shrink-0 z-10 flex justify-between items-center">
-        <div>
-            <h1 class="text-sm font-bold leading-tight">パズルで家庭訪問 <span class="text-xs font-normal opacity-80">(練習)</span></h1>
+    <header class="bg-indigo-700 text-white p-3 shadow-md shrink-0 z-10 flex justify-between items-center transition-all duration-300">
+        <div class="header-text">
+            <h1 class="text-sm font-bold leading-tight">パズルで家庭訪問</h1>
             <div class="text-[10px] text-indigo-200">各ルート上限: 120分 / 優先順: A &gt; B &gt; C</div>
         </div>
-        <div class="flex gap-2 items-center">
+        <!-- 擬似全画面時に表示される簡易タイトル（通常は非表示） -->
+        <div class="hidden pseudo-show text-xs font-bold text-white mr-auto">家庭訪問パズル</div>
+        
+        <div class="flex gap-2 ml-auto">
             <!-- 本番マップへボタン -->
             <a href="https://sekieijp.github.io/PuzzleDeKateho/" target="_blank" rel="noopener noreferrer" class="text-xs bg-green-600 px-3 py-1 rounded border border-green-400 hover:bg-green-500 text-white font-bold no-underline flex items-center h-8 shadow-sm mr-1">
                 本番マップへ
             </a>
-
             <!-- ヘルプボタン -->
             <button type="button" onclick="document.getElementById('helpModal').classList.add('show')" class="w-8 h-8 rounded-full bg-indigo-600 border border-indigo-400 flex items-center justify-center font-bold hover:bg-indigo-500 text-white shadow-sm">
                 ?
             </button>
             <!-- 全画面ボタン -->
-            <button type="button" onclick="game.toggleFullScreen()" class="w-8 h-8 rounded bg-indigo-600 border border-indigo-400 flex items-center justify-center hover:bg-indigo-500 text-white shadow-sm">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <button type="button" id="fsBtn" onclick="game.toggleFullScreen()" class="w-8 h-8 rounded bg-indigo-600 border border-indigo-400 flex items-center justify-center hover:bg-indigo-500 text-white shadow-sm">
+                <svg id="fsIconExpand" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+                <svg id="fsIconCompress" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
             </button>
         </div>
     </header>
+    
+    <style>
+        body.pseudo-fullscreen .pseudo-show { display: block; }
+        body.pseudo-fullscreen #fsIconExpand { display: none; }
+        body.pseudo-fullscreen #fsIconCompress { display: block; }
+    </style>
 
     <!-- タブ -->
     <div class="flex bg-white border-b border-gray-200 shrink-0">
@@ -108,8 +141,8 @@
     </div>
 
     <!-- フッター操作パネル -->
-    <!-- セーフエリア対応 -->
-    <div class="bg-white border-t border-gray-300 shrink-0 relative" style="padding-left: 9%; padding-bottom: max(3rem, 5vh); padding-top: 0.75rem; padding-right: 0.75rem;">
+    <!-- セーフエリア対応: env(safe-area-inset-bottom) を使用してiPhoneの下部バーを避ける -->
+    <div class="bg-white border-t border-gray-300 shrink-0 relative" style="padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 0.75rem; padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));">
         <div class="w-full flex gap-3 h-12">
             <button type="button" onclick="game.undo()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-bold rounded shadow active:bg-gray-700 text-sm">
                 1手戻す
@@ -191,19 +224,24 @@
 
     <script>
     (() => {
-        // マップデータ (6x6 チュートリアル)
-        // S1, N3, D2, E2, L2, X4
-        const MAP_CSV = [
-            "X.N.L.",
-            ".S.X.E",
-            "D..N..",
-            ".L...X",
-            "..E.D.",
-            ".N.X.."
+        // マップデータ (12x12)
+const MAP_CSV = [
+            "...EXXXXE.D.",
+            ".E..XXXX....",
+            "XXX.X..N.X.X",
+            ".D...D..N..L",
+            "...L...S..E.",
+            "X..X..X..XD.",
+            ".E..N...L...",
+            "X..X..X..X..",
+            "..S..E..N..S",
+            "..X...X...X.",
+            "N...D..L..E.",
+            ".L.E....E..."
         ];
 
-        const COLS = 6;
-        const ROWS = 6;
+        const COLS = 12;
+        const ROWS = 12;
         
         const T = { START: 'S', LEADER: 'L', VISIT: 'N', DAY: 'D', NIGHT: 'E', OBSTACLE: 'X', EMPTY: '.' };
         const COLORS = {
@@ -236,8 +274,10 @@
                 this.setupInputs();
                 window.addEventListener('resize', () => this.resize());
                 
+                // 初回描画
                 this.resize();
                 setTimeout(() => this.resize(), 100);
+                setTimeout(() => this.resize(), 500); // 遅延ロード対策
                 this.updateStats();
             }
 
@@ -266,6 +306,7 @@
                 this.cellSize = Math.floor(Math.min(maxW / (COLS + 1), maxH / (ROWS + 1)));
                 if (this.cellSize < 5) this.cellSize = 5;
 
+                // Retinaディスプレイ等でのぼやけ対策は今回は簡易実装（等倍）
                 this.canvas.width = this.cellSize * (COLS + 1);
                 this.canvas.height = this.cellSize * (ROWS + 1);
                 
@@ -278,7 +319,7 @@
             setupInputs() {
                 const handleInput = (e) => {
                     if (document.querySelector('.modal.show')) return;
-                    e.preventDefault();
+                    e.preventDefault(); // スクロール防止
                     
                     const rect = this.canvas.getBoundingClientRect();
                     let cx, cy;
@@ -322,31 +363,48 @@
                 this.draw();
             }
 
-            toggleFullScreen() {
+            // --- 全画面切り替えロジックの改善 ---
+            async toggleFullScreen() {
                 const doc = document;
                 const elem = doc.documentElement;
-                const isFullScreen = doc.fullscreenElement || doc.mozFullScreenElement || doc.webkitFullscreenElement || doc.msFullscreenElement;
+                
+                // すでに擬似全画面モードか？
+                const isPseudo = document.body.classList.contains('pseudo-fullscreen');
+                
+                // ネイティブ全画面のチェック
+                const nativeFullScreenEl = doc.fullscreenElement || doc.mozFullScreenElement || doc.webkitFullscreenElement || doc.msFullscreenElement;
 
-                if (!isFullScreen) {
-                    if (elem.requestFullscreen) {
-                        elem.requestFullscreen();
-                    } else if (elem.mozRequestFullScreen) { // Firefox
-                        elem.mozRequestFullScreen();
-                    } else if (elem.webkitRequestFullscreen) { // Chrome, Safari, Opera
-                        elem.webkitRequestFullscreen();
-                    } else if (elem.msRequestFullscreen) { // IE/Edge
-                        elem.msRequestFullscreen();
+                try {
+                    if (!nativeFullScreenEl && !isPseudo) {
+                        // 全画面化を試みる
+                        if (elem.requestFullscreen) {
+                            await elem.requestFullscreen();
+                        } else if (elem.webkitRequestFullscreen) { // Safari/Chrome
+                            await elem.webkitRequestFullscreen();
+                        } else {
+                            // APIがない場合は例外を投げてcatchへ
+                            throw new Error("Fullscreen API not supported");
+                        }
+                    } else {
+                        // 解除を試みる
+                        if (doc.exitFullscreen) {
+                            await doc.exitFullscreen();
+                        } else if (doc.webkitExitFullscreen) {
+                            await doc.webkitExitFullscreen();
+                        }
+                        // 擬似全画面も解除
+                        document.body.classList.remove('pseudo-fullscreen');
+                        this.resize();
                     }
-                } else {
-                    if (doc.exitFullscreen) {
-                        doc.exitFullscreen();
-                    } else if (doc.mozCancelFullScreen) { // Firefox
-                        doc.mozCancelFullScreen();
-                    } else if (doc.webkitExitFullscreen) { // Chrome, Safari, Opera
-                        doc.webkitExitFullscreen();
-                    } else if (doc.msExitFullscreen) { // IE/Edge
-                        doc.msExitFullscreen();
-                    }
+                } catch (err) {
+                    console.log("Native fullscreen failed, switching to pseudo-fullscreen mode.", err);
+                    
+                    // Permissions Policy違反などでネイティブが失敗した場合、
+                    // またはAPI非対応の場合、CSSクラスによる「擬似全画面」に切り替える
+                    document.body.classList.toggle('pseudo-fullscreen');
+                    
+                    // レイアウト変更後にキャンバスサイズを再計算
+                    setTimeout(() => this.resize(), 100);
                 }
             }
 
@@ -367,11 +425,12 @@
                 }
 
                 const last = route[route.length - 1];
-                if (last.x === x && last.y === y) return;
+                if (last.x === x && last.y === y) return; // 同じ場所は無視
 
                 const dist = Math.abs(x - last.x) + Math.abs(y - last.y);
                 if (dist !== 1) return;
 
+                // 往復も移動として記録 (Undoしない)
                 route.push({ x, y });
                 this.updateStats();
                 this.draw();
@@ -400,14 +459,13 @@
 
             calculateAllRoutes() {
                 const results = [];
-                const consumedCoords = new Set();
+                const consumedCoords = new Set(); 
                 const consumedLeaderIds = new Set();
                 const consumedVisitIds = new Set();
 
                 for(let i=0; i<3; i++) {
                     const res = this.calculateRouteState(i, consumedCoords, consumedLeaderIds, consumedVisitIds);
                     results.push(res);
-                    
                     res.consumedCoordsInThisRoute.forEach(c => consumedCoords.add(c));
                     res.consumedLeaderIdsInThisRoute.forEach(id => consumedLeaderIds.add(id));
                     res.consumedVisitIdsInThisRoute.forEach(id => consumedVisitIds.add(id));
@@ -445,7 +503,6 @@
                     
                     let moveTime = 0, moveScore = 0;
                     const isBefore1958 = time <= 58;
-
                     let treatAsEmpty = false;
 
                     if (priorCoords.has(key)) treatAsEmpty = true;
@@ -466,7 +523,6 @@
                             case T.EMPTY: case T.START: case T.OBSTACLE:
                                 moveTime = 1; 
                                 break;
-                            
                             case T.LEADER:
                                 if (priorLeaders.has(cell.id)) {
                                     moveTime = 1;
@@ -491,7 +547,6 @@
                                     }
                                 }
                                 break;
-                            
                             case T.VISIT:
                                 if (priorVisits.has(cell.id)) {
                                     moveTime = 1;
@@ -502,7 +557,6 @@
                                     consumedVisitIdsInThisRoute.add(cell.id);
                                 }
                                 break;
-                            
                             case T.DAY:
                                 if (priorVisits.has(cell.id)) {
                                     moveTime = 1;
@@ -514,7 +568,6 @@
                                     consumedVisitIdsInThisRoute.add(cell.id);
                                 }
                                 break;
-                            
                             case T.NIGHT:
                                 if (priorVisits.has(cell.id)) {
                                     moveTime = 1;
