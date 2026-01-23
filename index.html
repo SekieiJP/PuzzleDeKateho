@@ -221,26 +221,23 @@
     <script>
     (() => {
         // マップデータ (12x15)
-        const MAP_CSV = [
-            ".X..N.S...X.",
-            "..L..X.E....",
-            "X.......D.XN",
-            "..X.L...E.X.",
-            ".E...X.S..X.",
-            "...D....N...",
-            ".L..X.E.X..X",
-            ".....X.XL...",
-            "X.N..D....E.",
-            "..XX...X....",
-            ".S...E.X.L..",
-            "..X.......X.",
-            ".D.X.N.E.X..",
-            "...X.X...D..",
-            ".X.E....X..."
+const MAP_CSV = [
+            "XL..XXXXNED.",
+            ".X.NXXXXE.L.",
+            "D.XEX....X.X",
+            ".....D..N...",
+            "L......S..E.",
+            "X..X..X..XD.",
+            ".E..N...L...",
+            "X..X..X..X..",
+            "..S..E.....S",
+            "..X...X...X.",
+            "N...D.....E.",
+            ".L.E........"
         ];
 
         const COLS = 12;
-        const ROWS = 15;
+        const ROWS = 12;
         
         const T = { START: 'S', LEADER: 'L', VISIT: 'N', DAY: 'D', NIGHT: 'E', OBSTACLE: 'X', EMPTY: '.' };
         const COLORS = {
